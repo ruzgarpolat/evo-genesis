@@ -8,13 +8,15 @@ from src.config import (
     WINDOW_WIDTH, WINDOW_HEIGHT, AGENT_RADIUS, AGENT_BASE_SPEED, 
     AGENT_MAX_SPEED, AGENT_FOV_RADIUS, AGENT_FOV_ANGLE,
     AGENT_INITIAL_ENERGY, AGENT_MAX_ENERGY, ENERGY_BASE_DECAY,
-    ENERGY_SPEED_COST_FACTOR, COLOR_AGENT_EYE
+    ENERGY_SPEED_COST_FACTOR, COLOR_AGENT_EYE,
+    BRAIN_VERSION, SIGNAL_ENERGY_COST, SIGNAL_ACTIVE_THRESHOLD
 )
 from src.brain import BrainANN
+from src.brain_v2 import BrainV2
 from src.environment import HeavyFood
 
 class Agent:
-    def __init__(self, x=None, y=None, brain=None, generation=1, is_elite=False):
+    def __init__(self, x=None, y=None, brain=None, generation=1, is_elite=False, brain_version=None):
         self.x = random.uniform(80, WINDOW_WIDTH - 80) if x is None else float(x)
         self.y = random.uniform(80, WINDOW_HEIGHT - 80) if y is None else float(y)
         self.angle = random.uniform(0, 2 * math.pi)
@@ -34,8 +36,20 @@ class Agent:
         self.target_food_pos = None
         self.target_food_type = None
 
-        # Beyin (Yapay Sinir Ağı)
-        self.brain = brain if brain is not None else BrainANN()
+        # Faz 5: Hafıza ve İletişim Sinyali Durumları
+        self.brain_version = brain_version if brain_version is not None else BRAIN_VERSION
+        self.memory = [0.0] * BrainV2.MEMORY_SIZE
+        self.outgoing_signals = [0.0] * BrainV2.SIGNAL_SIZE
+        self.incoming_signals = [0.0] * BrainV2.SIGNAL_SIZE
+        self.last_received_signal_strength = 0.0
+
+        # Beyin (V1 veya V2 Feature Flag)
+        if brain is not None:
+            self.brain = brain
+        elif self.brain_version == "v2":
+            self.brain = BrainV2()
+        else:
+            self.brain = BrainANN()
 
     def get_sensors(self, foods, obstacles, other_agents):
         """
@@ -188,9 +202,17 @@ class Agent:
 
         self.age += 1
         
-        # 1. Algıla ve Düşün
+        # 1. Algıla ve Düşün (V1 veya V2)
         sensors = self.get_sensors(foods, obstacles, other_agents)
-        outputs = self.brain.forward(sensors)
+        if isinstance(self.brain, BrainV2):
+            outputs, outgoing, next_memory = self.brain.forward(
+                sensors, self.memory, self.incoming_signals
+            )
+            self.outgoing_signals = outgoing
+            self.memory = next_memory
+        else:
+            outputs = self.brain.forward(sensors)
+            self.outgoing_signals = [0.0, 0.0]
         
         # Kararlar: [turn_angle (-1..1), throttle (0..1), mate_intent (0..1)]
         turn = outputs[0] * 0.22 # Adım başı dönüş kabiliyeti
@@ -237,12 +259,16 @@ class Agent:
             self.y = WINDOW_HEIGHT - margin
             self.angle = -(math.pi / 2) + random.uniform(-0.5, 0.5)
 
-        # 3. Enerji Tüketimi (Metabolizma)
+        # 3. Enerji Tüketimi (Metabolizma + Sinyal Yayılım Maliyeti)
         # Kenetlenen canlı besini kemirirken metabolizma koruması alır (enerjisi tükenmez)
         if self.is_anchored:
             energy_spent = 0.0
         else:
-            energy_spent = ENERGY_BASE_DECAY + (self.speed * ENERGY_SPEED_COST_FACTOR)
+            signal_cost = 0.0
+            if isinstance(self.brain, BrainV2):
+                sig_mag = abs(self.outgoing_signals[0]) + abs(self.outgoing_signals[1])
+                signal_cost = sig_mag * SIGNAL_ENERGY_COST * 0.5
+            energy_spent = ENERGY_BASE_DECAY + (self.speed * ENERGY_SPEED_COST_FACTOR) + signal_cost
         self.energy -= energy_spent
         if self.energy <= 0:
             self.energy = 0
@@ -306,6 +332,21 @@ class Agent:
                        int(self.y + math.sin(right_angle) * AGENT_FOV_RADIUS))
             pygame.draw.line(surface, (56, 189, 248, 60), center, p_left, 1)
             pygame.draw.line(surface, (56, 189, 248, 60), center, p_right, 1)
+
+        # 1.5 İletişim Sinyali Görsel Halkası (BrainV2 outgoing_signals)
+        if isinstance(self.brain, BrainV2):
+            sig_mag = math.hypot(self.outgoing_signals[0], self.outgoing_signals[1])
+            if sig_mag >= SIGNAL_ACTIVE_THRESHOLD:
+                # Sinyal frekansına (s0, s1) göre dinamik renk (Mavi-Camgöbeği / Turuncu-Altın spektrumu)
+                s0_norm = (self.outgoing_signals[0] + 1.0) * 0.5
+                s1_norm = (self.outgoing_signals[1] + 1.0) * 0.5
+                sig_color = (
+                    int(56 + 195 * s0_norm),
+                    int(180 - 40 * s0_norm + 60 * s1_norm),
+                    int(248 - 180 * s0_norm),
+                )
+                ring_r = int(self.radius + 4 + sig_mag * 5)
+                pygame.draw.circle(surface, sig_color, center, ring_r, 1)
 
         # 2. Canlı Gövdesi
         pygame.draw.circle(surface, body_color, center, int(self.radius))

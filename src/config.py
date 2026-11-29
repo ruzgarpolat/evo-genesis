@@ -43,3 +43,11 @@ AGENT_MAX_ENERGY = 240.0
 ENERGY_BASE_DECAY = 0.08          # Her karede tüketilen bazal metabolizma enerjisi
 ENERGY_SPEED_COST_FACTOR = 0.03   # Hıza bağlı enerji maliyeti katsayısı
 GEN_STEP_LIMIT = 2400             # Nesil süresi 1500'den 2400'e çıkarıldı (canlılara öğrenme zamanı tanır)
+
+# Faz 5: Brain V2, Hafıza ve İletişim Sinyali Ayarları
+BRAIN_VERSION = "v2"              # "v1" (legacy 10->12->3) veya "v2" (16->12->9 memory + signals)
+SIGNAL_RANGE = 200.0              # Canlılar arası iletişim sinyali yayılım yarıçapı (piksel)
+SIGNAL_ENERGY_COST = 0.015        # Sinyal şiddetine bağlı adım başı enerji maliyeti
+SIGNAL_ACTIVE_THRESHOLD = 0.35    # Görsel halka çizimi için asgari sinyal büyüklüğü
+SIGNAL_MODE = "normal"            # "normal", "mute" (susturulmuş), "shuffle" (karıştırılmış)
+

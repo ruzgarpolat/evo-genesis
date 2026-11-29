@@ -6,18 +6,23 @@ import random
 from src.config import (
     INITIAL_FOOD_COUNT, INITIAL_AGENT_COUNT, FOOD_SPAWN_INTERVAL,
     WINDOW_WIDTH, WINDOW_HEIGHT, COLOR_BG, COLOR_GRID, GEN_STEP_LIMIT,
-    HEAVY_FOOD_COUNT
+    HEAVY_FOOD_COUNT, BRAIN_VERSION, SIGNAL_MODE
 )
 from src.environment import Food, HeavyFood, Obstacle, FoodParticle
 from src.agent import Agent
+from src.signals import SignalTransport
+from src.logger import ExperimentLogger
 
 class World:
-    def __init__(self, agent_count=INITIAL_AGENT_COUNT, food_count=INITIAL_FOOD_COUNT):
+    def __init__(self, agent_count=INITIAL_AGENT_COUNT, food_count=INITIAL_FOOD_COUNT, brain_version=BRAIN_VERSION, signal_mode=SIGNAL_MODE, enable_logging=True):
         self.generation = 1
         self.step_count = 0
+        self.brain_version = brain_version
         self.foods = [Food() for _ in range(food_count)] + [HeavyFood() for _ in range(HEAVY_FOOD_COUNT)]
         self.obstacles = []
-        self.agents = [Agent(generation=self.generation) for _ in range(agent_count)]
+        self.agents = [Agent(generation=self.generation, brain_version=self.brain_version) for _ in range(agent_count)]
+        self.signal_transport = SignalTransport(mode=signal_mode)
+        self.logger = ExperimentLogger(brain_version=self.brain_version, signal_mode=signal_mode, enabled=enable_logging)
         self.particles = []  # Parçalanma ve ışıma parçacıkları
         
         # Nesiller arası evrim ve iş birliği (Cooperation) istatistikleri
@@ -33,6 +38,10 @@ class World:
         # 1. Besinlerin iç nabzını güncelle
         for f in self.foods:
             f.update()
+
+        # 1.5 İletişim Sinyallerini Canlılar Arasında Taşı (Brain V2)
+        if self.brain_version == "v2":
+            self.signal_transport.step(self.agents)
 
         # 2. Canlıları güncelle
         alive_count = 0
@@ -86,10 +95,12 @@ class World:
         avg_food = sum(a.food_eaten for a in self.agents) / len(self.agents)
         self.best_ever_food = max(self.best_ever_food, best_agent.food_eaten)
 
-        # İstatistik kaydı
-        self.history.append({
+        # İstatistik kaydı (Hafıza ve CSV Dosyası)
+        gen_record = {
             "gen": self.generation,
             "generation": self.generation,
+            "brain_version": self.brain_version,
+            "signal_mode": self.signal_transport.mode,
             "max_food": best_agent.food_eaten,
             "best_food_eaten": best_agent.food_eaten,
             "avg_food": round(avg_food, 2),
@@ -97,7 +108,9 @@ class World:
             "max_fitness": round(best_agent.fitness, 1),
             "coop_events": self.gen_coop_events,
             "total_coop_events": self.total_coop_events
-        })
+        }
+        self.history.append(gen_record)
+        self.logger.log_generation(gen_record)
 
         # Yeni nesle geçerken nesil ortak besin sayacını sıfırla
         self.gen_coop_events = 0
@@ -112,13 +125,13 @@ class World:
 
         # 1. En iyi 2 canlıyı aynen koru (Elit canlılar ekranda altın renkli parlar)
         for i in range(min(2, len(elites))):
-            new_agents.append(Agent(brain=elites[i].brain, generation=self.generation, is_elite=True))
+            new_agents.append(Agent(brain=elites[i].brain, generation=self.generation, is_elite=True, brain_version=self.brain_version))
 
         # 2. Kalan canlıları ebeveynlerden mutasyonla türet
         while len(new_agents) < INITIAL_AGENT_COUNT:
             parent = random.choice(elites)
             child_brain = parent.brain.copy_with_mutation(mutation_rate=0.09, mutation_power=0.28)
-            new_agents.append(Agent(brain=child_brain, generation=self.generation, is_elite=False))
+            new_agents.append(Agent(brain=child_brain, generation=self.generation, is_elite=False, brain_version=self.brain_version))
 
         self.agents = new_agents
         self.particles.clear()
