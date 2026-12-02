@@ -9,7 +9,7 @@ from src.config import (
     AGENT_MAX_SPEED, AGENT_FOV_RADIUS, AGENT_FOV_ANGLE,
     AGENT_INITIAL_ENERGY, AGENT_MAX_ENERGY, ENERGY_BASE_DECAY,
     ENERGY_SPEED_COST_FACTOR, COLOR_AGENT_EYE,
-    BRAIN_VERSION, SIGNAL_ENERGY_COST, SIGNAL_ACTIVE_THRESHOLD
+    BRAIN_VERSION, SIGNAL_ENERGY_COST, SIGNAL_ACTIVE_THRESHOLD, ASYM_NEIGHBOR_RANGE
 )
 from src.brain import BrainANN
 from src.brain_v2 import BrainV2
@@ -42,6 +42,14 @@ class Agent:
         self.outgoing_signals = [0.0] * BrainV2.SIGNAL_SIZE
         self.incoming_signals = [0.0] * BrainV2.SIGNAL_SIZE
         self.last_received_signal_strength = 0.0
+        self.signal_source_angle = 0.0  # En güçlü sinyalin geldiği bağıl yön (-1..1)
+        self.signal_sender = None       # Teşhis: en güçlü sinyali gönderen canlı
+        self.last_heard = {}            # Teşhis: {gönderen: yaş} en güçlü sinyal olarak duyulduğu son an
+        self.last_seen = {}             # Teşhis: {komşu: yaş} en yakın FOV komşusu olduğu son an
+
+        # Bilgi asimetrisi (World atar): kapalıyken herkes her şeyi görür
+        self.info_asymmetry = False
+        self.is_scout = True
 
         # Beyin (V1 veya V2 Feature Flag)
         if brain is not None:
@@ -94,9 +102,13 @@ class Agent:
             angle_to = math.atan2(dy, dx)
             diff_angle = (angle_to - self.angle + math.pi) % (2 * math.pi) - math.pi
 
+            # Asimetri: mor besini sadece scout görür, hazır beacon kanalı kapalı (iletişim evrimleşen sinyale kalır)
+            if is_heavy and self.info_asymmetry and not self.is_scout:
+                continue
+
             # BEACON SİNYALİ KONTROLÜ (280 piksel çağrı menzili)
             # Eğer başka bir canlı mor besine dokunup çağrı yayıyorsa (kendimiz henüz dokunmadıysak)
-            if is_heavy and getattr(f, "is_beacon_active", False) and self not in f.touching_agents:
+            if is_heavy and not self.info_asymmetry and getattr(f, "is_beacon_active", False) and self not in f.touching_agents:
                 beacon_range = getattr(f, "beacon_radius", 280.0)
                 if dist <= beacon_range:
                     norm_b_dist = dist / beacon_range
@@ -144,14 +156,15 @@ class Agent:
         closest_agent = None
         closest_agent_dist = 1.0
         agent_rel_angle = 0.0
+        neighbor_range = ASYM_NEIGHBOR_RANGE if self.info_asymmetry else AGENT_FOV_RADIUS
         for other in other_agents:
             if other is self or not other.is_alive:
                 continue
             dx = other.x - self.x
             dy = other.y - self.y
             dist = math.hypot(dx, dy)
-            if dist <= AGENT_FOV_RADIUS:
-                norm_dist = dist / AGENT_FOV_RADIUS
+            if dist <= neighbor_range:
+                norm_dist = dist / neighbor_range
                 if norm_dist < closest_agent_dist:
                     closest_agent = other
                     closest_agent_dist = norm_dist
@@ -159,9 +172,19 @@ class Agent:
                     diff_angle = (angle_to - self.angle + math.pi) % (2 * math.pi) - math.pi
                     agent_rel_angle = diff_angle / (AGENT_FOV_ANGLE / 2.0) if abs(diff_angle) <= (AGENT_FOV_ANGLE / 2.0) else (diff_angle / math.pi)
 
+        if closest_agent is not None:
+            self.last_seen[closest_agent] = self.age
+        # Teşhis: yalnız komşu menzili dışından duyulan sinyal sayılır (yakındaki partner zaten görülür)
+        s = self.signal_sender
+        if s is not None and math.hypot(s.x - self.x, s.y - self.y) > neighbor_range:
+            self.last_heard[s] = self.age
+
         # 3. Komşunun Ağır Besine Yakınlık Durumu (Co-foraging / İş Birliği Sinyali)
         neighbor_near_heavy_food_flag = 0.0
-        if has_active_beacon:
+        if self.info_asymmetry:
+            # Slot 9 asimetride sinyal yönü olur (komşu bayrağı mor besin bilgisini sızdırırdı)
+            neighbor_near_heavy_food_flag = self.signal_source_angle
+        elif has_active_beacon:
             neighbor_near_heavy_food_flag = 1.0
         elif closest_agent is not None and active_heavy_foods:
             min_hf_dist = 9999.0

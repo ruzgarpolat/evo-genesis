@@ -49,5 +49,8 @@ BRAIN_VERSION = "v2"              # "v1" (legacy 10->12->3) veya "v2" (16->12->9
 SIGNAL_RANGE = 200.0              # Canlılar arası iletişim sinyali yayılım yarıçapı (piksel)
 SIGNAL_ENERGY_COST = 0.015        # Sinyal şiddetine bağlı adım başı enerji maliyeti
 SIGNAL_ACTIVE_THRESHOLD = 0.35    # Görsel halka çizimi için asgari sinyal büyüklüğü
+ASYM_ANCHOR_TIMEOUT = 150         # Asimetri: scout bu kadar adım partnersiz beklerse av kaçar (yer değiştirir)
+ASYM_NEIGHBOR_RANGE = 60.0        # Asimetri: komşu sensör menzili (sinyal menzili 200 px kalır)
+SCOUT_FRACTION = 0.5              # Bilgi asimetrisi: mor besini görebilen canlı oranı
 SIGNAL_MODE = "normal"            # "normal", "mute" (susturulmuş), "shuffle" (karıştırılmış)
 

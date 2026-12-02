@@ -12,14 +12,22 @@ class ExperimentLogger:
         "generation",
         "brain_version",
         "signal_mode",
+        "seed",
+        "task",
         "max_food",
         "avg_food",
         "max_fitness",
         "coop_events",
         "total_coop_events",
+        "coop_ss",
+        "coop_sb",
+        "coop_bb",
+        "arrive_heard",
+        "arrive_saw",
+        "escapes",
     ]
 
-    def __init__(self, output_dir="results", brain_version="v2", signal_mode="normal", enabled=True):
+    def __init__(self, output_dir="results", brain_version="v2", signal_mode="normal", enabled=True, seed=None, task="base"):
         self.enabled = enabled
         self.filepath = None
         if not self.enabled:
@@ -27,7 +35,9 @@ class ExperimentLogger:
 
         os.makedirs(output_dir, exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"run_{timestamp}_{brain_version}_{signal_mode}.csv"
+        suffix = f"_s{seed}" if seed is not None else ""
+        task_tag = "" if task == "base" else f"_{task}"
+        filename = f"run_{timestamp}_{brain_version}{task_tag}_{signal_mode}{suffix}.csv"
         self.filepath = os.path.join(output_dir, filename)
 
         with open(self.filepath, mode="w", newline="", encoding="utf-8") as f:

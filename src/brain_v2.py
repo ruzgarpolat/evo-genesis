@@ -22,7 +22,7 @@ class BrainV2:
         self.hidden_size = hidden_size
         self.total_weights = (self.INPUT_SIZE + 1)*hidden_size + (hidden_size + 1)*self.OUTPUT_SIZE
         if weights is None:
-            rng = random.Random(seed)
+            rng = random.Random(seed) if seed is not None else random  # global RNG so random.seed() reproduces runs
             self.weights = [rng.uniform(-1.0, 1.0) for _ in range(self.total_weights)]
         else:
             if len(weights) != self.total_weights:
@@ -78,7 +78,7 @@ class BrainV2:
     def copy_with_mutation(self, mutation_rate=0.09, mutation_power=0.28, seed=None):
         if not 0.0 <= mutation_rate <= 1.0 or mutation_power < 0:
             raise ValueError('Invalid mutation parameters')
-        rng = random.Random(seed)
+        rng = random.Random(seed) if seed is not None else random
         result = []
         for weight in self.weights:
             if rng.random() < mutation_rate:

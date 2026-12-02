@@ -7,7 +7,7 @@ from src.config import (
     WINDOW_WIDTH, WINDOW_HEIGHT, COLOR_FOOD, COLOR_OBSTACLE,
     COLOR_HEAVY_FOOD, HEAVY_FOOD_ENERGY, HEAVY_FOOD_RADIUS,
     HEAVY_FOOD_REQUIRED_AGENTS, FOOD_ENERGY_VALUE, AGENT_MAX_ENERGY,
-    HEAVY_FOOD_BEACON_RADIUS
+    HEAVY_FOOD_BEACON_RADIUS, ASYM_ANCHOR_TIMEOUT
 )
 
 class FoodParticle:
@@ -111,6 +111,15 @@ class HeavyFood(Food):
                 ag.is_anchored = False
         self.touching_agents = valid_agents
 
+        # Asimetri: partnersiz uzun bekleyişte av kaçar; tesadüfen gelen partneri beklemek işe yaramaz
+        if self.touching_agents and self.touching_agents[0].info_asymmetry and self.beacon_timer >= ASYM_ANCHOR_TIMEOUT:
+            for ag in self.touching_agents:
+                ag.is_anchored = False
+            self.touching_agents = []
+            self.x = random.uniform(30, WINDOW_WIDTH - 30)
+            self.y = random.uniform(30, WINDOW_HEIGHT - 30)
+            self.escapes = getattr(self, "escapes", 0) + 1
+
         # Eğer en az 1 canlı temas ediyorsa beacon çağrısını aktif et
         if len(self.touching_agents) > 0:
             self.is_beacon_active = True
@@ -127,6 +136,10 @@ class HeavyFood(Food):
         3. En az required_agents (2) canlı aynı anda temas ettiğinde parçalanır ve her ikisine +130 enerji verilir.
         """
         if self.is_eaten or not agent.is_alive:
+            return False
+
+        # Asimetri: kör canlı avı ancak bir scout onu tutuyorsa açabilir (kör+kör tesadüfi av yok)
+        if getattr(agent, "info_asymmetry", False) and not agent.is_scout and not any(a.is_scout for a in self.touching_agents):
             return False
 
         if agent not in self.touching_agents:
